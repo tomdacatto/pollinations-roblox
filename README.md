@@ -47,6 +47,24 @@ Sends the message plus conversation history to Pollinations and returns the NPC'
 
 `Say` returns plain text; showing it is up to you. The bundled example fires a `RemoteEvent` (`NPCReply`, auto-created under `ReplicatedStorage`) to all clients with the NPC's part and the reply text, and a `LocalScript` calls [`TextChatService:DisplayBubble`](https://create.roblox.com/docs/reference/engine/classes/TextChatService#DisplayBubble) to show it as a chat bubble above the NPC — the modern, non-player-character-capable bubble API, not the legacy `Chat:Chat()` call.
 
+## What goes over the wire
+
+`Say` makes one HTTPS request from the server ([`src/PollinationsNPC.lua`](src/PollinationsNPC.lua)):
+
+```lua
+HttpService:RequestAsync({
+    Url = "https://gen.pollinations.ai/v1/chat/completions",
+    Method = "POST",
+    Headers = {
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = secret:AddPrefix("Bearer "), -- HttpService:GetSecret(...), the Roblox secrets store
+    },
+    Body = HttpService:JSONEncode({ model = "openai", messages = history }),
+})
+```
+
+The reply text is `choices[1].message.content` of the JSON response.
+
 ## Status
 
 Built and reviewed against the official Roblox docs for [Secrets](https://create.roblox.com/docs/cloud-services/secrets), [HttpService](https://create.roblox.com/docs/reference/engine/classes/HttpService), and [TextChatService](https://create.roblox.com/docs/reference/engine/classes/TextChatService); not yet run inside Roblox Studio (no Studio install in the build environment). **The App URL for this submission is this repository, not a published place** — publishing a live playable example needs a Roblox account and Studio, which this environment doesn't have; a maintainer (or the next contributor) can drop these three scripts into a baseplate and publish it in a couple of minutes. [Issues](https://github.com/tomdacatto/pollinations-roblox/issues) and PRs welcome.
