@@ -1,78 +1,82 @@
 # Pollinations NPC for Roblox
 
-Give an NPC a persona and a real conversation, powered by [Pollinations](https://gen.pollinations.ai) text models — a few lines of Luau, no backend server.
+[![Made with pollinations.ai](https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg)](https://pollinations.ai/?ref=badge)
 
-Built for [pollinations/pollinations#15583](https://github.com/pollinations/pollinations/issues/15583).
+Give an NPC a persona and a conversation with each player, powered by
+[Pollinations](https://gen.pollinations.ai) text models: a small Luau module, no
+backend server. You decide when the NPC talks; it returns the reply.
 
-## Install
+```luau
+local PollinationsNPC = require(game:GetService("ServerScriptService").PollinationsNPC)
 
-1. In Roblox Studio, add a **ModuleScript** directly under **ServerScriptService**, name it `PollinationsNPC`, and paste in [`src/PollinationsNPC.lua`](src/PollinationsNPC.lua).
-2. Add a **Script** directly under **ServerScriptService** (a sibling of `PollinationsNPC`, not nested) and paste in [`src/server/TalkingNPC.server.lua`](src/server/TalkingNPC.server.lua) — or write your own using the API below.
-3. Add a **LocalScript** under **StarterPlayer → StarterPlayerScripts** and paste in [`src/client/NPCChatBubble.client.lua`](src/client/NPCChatBubble.client.lua), so replies show as chat bubbles.
-4. In **Home → Game Settings → Security**, enable **Allow HTTP Requests**.
-5. Add your API key to the game's [secrets store](https://create.roblox.com/docs/cloud-services/secrets) (Creator Dashboard → your game → Secrets) named `POLLINATIONS_API_KEY`. Get a free key at [enter.pollinations.ai/keys](https://enter.pollinations.ai/keys) — no credit card needed. For local testing in Studio, add the same secret under **File → Experience Settings → Security → Local Secrets** (live-server secrets aren't available during local playtesting).
-6. Place a Part named `NPCPart` in the workspace (the example script's stand-in for an NPC rig) and press Play.
+local npc = PollinationsNPC.new({ persona = "You are a friendly shopkeeper." })
 
-## Usage
-
-```lua
-local PollinationsNPC = require(game.ServerScriptService.PollinationsNPC)
-
-local npc = PollinationsNPC.new({
-    persona = "You are a friendly shopkeeper.",
-    model = "openai", -- any model from gen.pollinations.ai/text/models
-})
-
-local reply = npc:Say("Hi there!")
-print(reply)
+local reply = npc:Say(player, "Hi there!") -- yields
 ```
+
+The example place has Grix, a grumpy blacksmith. The Talk prompt makes him
+greet you, and anything you type in chat within 15 studs gets an answer as a
+chat bubble over his head.
+
+## Play the example
+
+[`GrixForge.rbxlx`](GrixForge.rbxlx) is a small place with Grix next to the
+spawn. HTTP requests are already allowed.
+
+1. Create an API key at [enter.pollinations.ai/keys](https://enter.pollinations.ai/keys).
+2. Open `GrixForge.rbxlx` in Roblox Studio.
+3. Under File > Experience Settings > Security > Local Secrets, add a secret
+   named `POLLINATIONS_API_KEY` with your key and the domain
+   `gen.pollinations.ai`.
+4. Press Play, walk up to Grix and press E, or just type to him.
+
+## Add it to your game
+
+1. Add [`src/PollinationsNPC.luau`](src/PollinationsNPC.luau) as a ModuleScript
+   named `PollinationsNPC` in ServerScriptService.
+2. Add a Script next to it that creates the NPC and decides when it talks, like
+   [`src/server/TalkingNPC.server.luau`](src/server/TalkingNPC.server.luau)
+   (a ProximityPrompt plus nearby chat; it uses a part named `Grix`).
+3. Add [`src/client/NPCChatBubble.client.luau`](src/client/NPCChatBubble.client.luau)
+   as a LocalScript in StarterPlayer > StarterPlayerScripts, so replies show
+   as chat bubbles. Roblox only lets the client draw them.
+4. File > Experience Settings > Security > Allow HTTP Requests.
+5. Add your key to the game's secrets store (Creator Dashboard > your
+   experience > Secrets) as `POLLINATIONS_API_KEY` with the domain
+   `gen.pollinations.ai`, and to Local Secrets for Studio playtests. Players
+   draw from the key owner’s balance, so give it a budget on
+   [enter.pollinations.ai/keys](https://enter.pollinations.ai/keys).
+
+With [Rojo](https://rojo.space) 7, `rojo build -o GrixForge.rbxlx` rebuilds the
+example place from [`default.project.json`](default.project.json).
 
 ## API
 
 ### `PollinationsNPC.new(config)`
 
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `persona` | string | `"You are a friendly NPC in a video game."` | System prompt defining the NPC's personality |
-| `model` | string | `"openai"` | Any model from [gen.pollinations.ai/text/models](https://gen.pollinations.ai/text/models) |
-| `secretName` | string | `"POLLINATIONS_API_KEY"` | Name of the secret holding your API key |
-| `maxHistory` | number | `10` | Messages kept in conversation before trimming |
-| `fallbackReply` | string | `"Hmm, I didn't catch that. Try again?"` | Returned if the request fails, the secret is missing, or the response is malformed |
+| Field | Default | |
+| --- | --- | --- |
+| `persona` | `"You are a friendly NPC in a video game."` | System prompt defining the NPC |
+| `model` | `openai/gpt-6-luna` | Any model from [/text/models](https://gen.pollinations.ai/text/models) |
+| `secretName` | `POLLINATIONS_API_KEY` | Secret holding your API key |
+| `maxHistory` | `10` | Messages remembered per player |
+| `fallbackReply` | `"Hmm, I didn't catch that. Try again?"` | Said when a request fails; the reason goes to the output with `warn` |
 
-### `npc:Say(playerMessage)`
+### `npc:Say(player, message)`
 
-Sends the message plus conversation history to Pollinations and returns the NPC's reply as a string. Runs on the calling thread (`HttpService:RequestAsync` yields) — call it from a `Script`, never from a `LocalScript` (secrets and `HttpService` requests with secrets are server-only).
+Sends the message plus that player's conversation to Pollinations and returns
+the NPC's reply, run through Roblox's text filter so it can be shown to
+everyone. Returns `nil` while the player is still waiting for the previous
+reply. Call it from a server Script; it yields.
 
-## How replies reach the player
+## Credits
 
-`Say` returns plain text; showing it is up to you. The bundled example fires a `RemoteEvent` (`NPCReply`, auto-created under `ReplicatedStorage`) to all clients with the NPC's part and the reply text, and a `LocalScript` calls [`TextChatService:DisplayBubble`](https://create.roblox.com/docs/reference/engine/classes/TextChatService#DisplayBubble) to show it as a chat bubble above the NPC — the modern, non-player-character-capable bubble API, not the legacy `Chat:Chat()` call.
+- [tomdacatto](https://github.com/tomdacatto) built this module, Grix and the
+  bubble client ([#15669](https://github.com/pollinations/pollinations/issues/15669)),
+  referencing [@mohityadav8](https://github.com/mohityadav8)'s NPC SDK draft
+  [#14817](https://github.com/pollinations/pollinations/pull/14817).
+- [Drjacky](https://github.com/Drjacky)
+  ([#16734](https://github.com/pollinations/pollinations/pull/16734)): per-player
+  history, the safety line in the prompt and the Rojo place with HTTP enabled.
 
-## What goes over the wire
-
-`Say` makes one HTTPS request from the server ([`src/PollinationsNPC.lua`](src/PollinationsNPC.lua)):
-
-```lua
-HttpService:RequestAsync({
-    Url = "https://gen.pollinations.ai/v1/chat/completions",
-    Method = "POST",
-    Headers = {
-        ["Content-Type"] = "application/json",
-        ["Authorization"] = secret:AddPrefix("Bearer "), -- HttpService:GetSecret(...), the Roblox secrets store
-    },
-    Body = HttpService:JSONEncode({ model = "openai", messages = history }),
-})
-```
-
-The reply text is `choices[1].message.content` of the JSON response.
-
-## Status
-
-Built and reviewed against the official Roblox docs for [Secrets](https://create.roblox.com/docs/cloud-services/secrets), [HttpService](https://create.roblox.com/docs/reference/engine/classes/HttpService), and [TextChatService](https://create.roblox.com/docs/reference/engine/classes/TextChatService); not yet run inside Roblox Studio (no Studio install in the build environment). **The App URL for this submission is this repository, not a published place** — publishing a live playable example needs a Roblox account and Studio, which this environment doesn't have; a maintainer (or the next contributor) can drop these three scripts into a baseplate and publish it in a couple of minutes. [Issues](https://github.com/tomdacatto/pollinations-roblox/issues) and PRs welcome.
-
-## Credit
-
-Uses the [Pollinations API](https://pollinations.ai). Referenced [pollinations/pollinations#14817](https://github.com/pollinations/pollinations/pull/14817) (an earlier, unmerged draft of a Roblox NPC SDK) while designing the `Say` API shape.
-
-## License
-
-MIT
+Built for quest [#15583](https://github.com/pollinations/pollinations/issues/15583).
